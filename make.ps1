@@ -67,11 +67,39 @@ if ($args.Count -eq 0) {
 
 $target = $args[0]
 
-# pdf / latexpdfja / latexpdf の特別処理
-if ($target -in @("pdf", "latexpdfja", "latexpdf")) {
+# md の特別処理（rst2md.py で Markdown 変換）
+if ($target -eq "md") {
+    $extraArgs = @(if ($args.Count -gt 1) { $args[1..($args.Count - 1)] })
+    & python "docs\rst2md.py" @extraArgs
+    $mdExitCode = $LASTEXITCODE
+    Pop-Location
+    exit $mdExitCode
+}
+
+# md_html の特別処理（docs/_md の Markdown から HTML ビルド）
+if ($target -eq "md_html") {
     $sphinxArgs = @()
     if ($cmdPrefixArgs.Length -gt 0) { $sphinxArgs += $cmdPrefixArgs }
-    $sphinxArgs += @("-M", "latex", $SOURCEDIR, $BUILDDIR)
+    $sphinxArgs += @("-b", "html", "-c", "docs", "docs/_md", "docs/_md/_build/html")
+    if ($env:SPHINXOPTS) { $sphinxArgs += $env:SPHINXOPTS -split " " }
+
+    & $cmd @sphinxArgs
+    $mdHtmlExitCode = $LASTEXITCODE
+    Pop-Location
+    exit $mdHtmlExitCode
+}
+
+# pdf / latexpdfja / latexpdf / md_pdf の特別処理
+if ($target -in @("pdf", "latexpdfja", "latexpdf", "md_pdf")) {
+    $sphinxArgs = @()
+    if ($cmdPrefixArgs.Length -gt 0) { $sphinxArgs += $cmdPrefixArgs }
+    if ($target -eq "md_pdf") {
+        $latexDir = "docs/_md/_build/latex"
+        $sphinxArgs += @("-b", "latex", "-c", "docs", "docs/_md", $latexDir)
+    } else {
+        $latexDir = Join-Path $BUILDDIR "latex"
+        $sphinxArgs += @("-M", "latex", $SOURCEDIR, $BUILDDIR)
+    }
     if ($env:SPHINXOPTS) { $sphinxArgs += $env:SPHINXOPTS -split " " }
 
     & $cmd @sphinxArgs
@@ -80,7 +108,6 @@ if ($target -in @("pdf", "latexpdfja", "latexpdf")) {
         exit $LASTEXITCODE
     }
 
-    $latexDir = Join-Path $BUILDDIR "latex"
     if (Test-Path $latexDir) {
         Push-Location $latexDir
         
